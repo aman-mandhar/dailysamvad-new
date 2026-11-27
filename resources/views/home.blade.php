@@ -19,9 +19,13 @@
                     </div>
                 @endif
                 <section aria-labelledby="video-news-heading">
-                    <!-- display video player here-->
+                    <div class="ds-section-heading">
+                        <h2 id="video-news-heading" class="ds-section-heading__title">Video News</h2>
+                        <span class="ds-section-heading__line" aria-hidden="true"></span>
+                    </div>
                     <div class="space-y-4">
                         <x-youtube-playlist-player placement="homepage" />
+                        <x-youtube-playlist-player placement="homepage" layout="grid" :limit="14" />
                     </div>
                 </section>
                 <x-advertisement.slot :advertisement="$homepageAfterYoutubeAdvertisement" />

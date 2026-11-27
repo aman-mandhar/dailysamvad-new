@@ -1,7 +1,7 @@
 @php
-    $img1 = $img1 ?? asset('images\frontend\ads\mcj-dwl.png');
+    $img1 = $img1 ?? asset('images\frontend\ads\ih401.jpg');
     $img2 = $img2 ?? asset('images/frontend/ads/dr-caremax-1.jpg');
-    $img3 = $img3 ?? asset('images/frontend/ads/ih401.jpg');
+    $img3 = $img3 ?? asset('images/frontend/ads/5-Dips-Jalandhar-AD.jpg');
 @endphp
 
 <!-- 3in1 Advertisement 3 equal col in one row -->
