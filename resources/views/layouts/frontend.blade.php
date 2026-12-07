@@ -77,21 +77,7 @@
         <main id="main-content" tabindex="-1">
             @yield('content')
 
-            <section class="ds-container py-6" aria-labelledby="layout-youtube-heading">
-                <h2 id="layout-youtube-heading" class="mb-4 text-xl font-bold">Watch on Daily Samvad</h2>
-                <iframe
-                    class="aspect-video w-full rounded-lg border-0"
-                    src="https://www.youtube-nocookie.com/embed/Rs9dqPKKsh0"
-                    title="Daily Samvad YouTube video"
-                    width="1280"
-                    height="720"
-                    style="height: auto"
-                    loading="lazy"
-                    referrerpolicy="strict-origin-when-cross-origin"
-                    allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share"
-                    allowfullscreen
-                ></iframe>
-            </section>
+            
         </main>
 
         <x-frontend.footer />
