@@ -35,7 +35,7 @@ class YouTubePlaylistPlayerTest extends TestCase
         $this->assertStringContainsString('data-player-placement="article"', $article);
     }
 
-    public function test_homepage_replaces_latest_post_cards_with_the_latest_fourteen_playlist_videos(): void
+    public function test_homepage_displays_only_the_playlist_player_without_the_video_gallery(): void
     {
         $post = Post::factory()->published()->create(['title' => 'First latest headline']);
         config()->set('youtube.api_key', 'server-only-key');
@@ -51,20 +51,12 @@ class YouTubePlaylistPlayerTest extends TestCase
         $html = $response->getContent();
         $videoSection = strstr(strstr($html, '<section aria-labelledby="video-news-heading">'), '</section>', true);
 
-        $response
-            ->assertSee('id="video-news-heading"', false)
-            ->assertSeeInOrder([
-                'data-youtube-playlist-player',
-                'data-youtube-video-grid',
-            ], false);
+        $response->assertSee('id="video-news-heading"', false);
         $this->assertIsString($videoSection);
         $this->assertStringNotContainsString('First latest headline', $videoSection);
         $this->assertSame(1, substr_count($videoSection, 'data-youtube-playlist-player'));
-        $this->assertSame(14, substr_count($html, 'class="ds-video-grid__item"'));
-        $this->assertStringContainsString('/embed/videoId0014?', $html);
-        $this->assertStringNotContainsString('/embed/videoId0015?', $html);
-        $this->assertStringNotContainsString('/embed/videoId0016?', $html);
-        $this->assertStringNotContainsString('/embed/videoId0017?', $html);
+        $this->assertStringNotContainsString('data-youtube-video-grid', $html);
+        $this->assertStringNotContainsString('class="ds-video-grid__item"', $html);
     }
 
     public function test_homepage_renders_independent_advertisement_slots_before_and_after_youtube(): void
