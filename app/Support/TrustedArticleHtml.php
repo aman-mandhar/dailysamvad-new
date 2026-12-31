@@ -144,6 +144,13 @@ class TrustedArticleHtml
 
             $node->setAttribute('loading', 'lazy');
             $host = strtolower((string) parse_url($node->getAttribute('src'), PHP_URL_HOST));
+            if (in_array($host, ['facebook.com', 'www.facebook.com'], true)) {
+                $height = $node->getAttribute('height');
+                $node->setAttribute('height', preg_match('/^[0-9]{3,4}$/', $height) === 1
+                    && (int) $height >= 300 && (int) $height <= 1500 ? $height : '700');
+                $node->setAttribute('width', '500');
+            }
+
             if (collect(['youtube.com', 'youtube-nocookie.com', 'youtu.be'])
                 ->contains(fn (string $domain): bool => $host === $domain || str_ends_with($host, '.'.$domain))) {
                 // YouTube requires a Referer to identify the embedding site (error 153).
@@ -181,7 +188,24 @@ class TrustedArticleHtml
 
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
 
-        return collect(['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'drive.google.com', 'platform.twitter.com', 'facebook.com', 'twitter.com', 'x.com'])
+        if (in_array($host, ['facebook.com', 'www.facebook.com'], true)) {
+            if (parse_url($url, PHP_URL_SCHEME) !== 'https'
+                || parse_url($url, PHP_URL_PATH) !== '/plugins/post.php'
+                || parse_url($url, PHP_URL_USER) !== null
+                || parse_url($url, PHP_URL_PORT) !== null) {
+                return false;
+            }
+
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+            return is_string($query['href'] ?? null)
+                && FacebookPostUrl::normalize($query['href']) !== null
+                && ($query['show_text'] ?? null) === 'true'
+                && ($query['width'] ?? null) === '500'
+                && array_diff(array_keys($query), ['href', 'show_text', 'width']) === [];
+        }
+
+        return collect(['youtube.com', 'youtube-nocookie.com', 'youtu.be', 'drive.google.com', 'platform.twitter.com', 'x.com'])
             ->contains(fn (string $allowed): bool => $host === $allowed || str_ends_with($host, '.'.$allowed));
     }
 

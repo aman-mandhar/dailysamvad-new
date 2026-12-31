@@ -13,6 +13,7 @@ class ArticleRichContent
                 YouTubeBlock::class,
                 GoogleDrivePdfBlock::class,
                 XPostBlock::class,
+                FacebookPostBlock::class,
             ],
         ];
     }

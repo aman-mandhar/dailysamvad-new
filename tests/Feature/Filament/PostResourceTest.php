@@ -88,7 +88,7 @@ class PostResourceTest extends TestCase
                     ->all();
 
                 return collect(['alignJustify', 'textColor', 'highlight', 'customBlocks'])->every(fn (string $button): bool => in_array($button, $buttons, true))
-                    && collect(['media-image', 'youtube-video', 'google-drive-pdf', 'x-post'])->every(fn (string $block): bool => in_array($block, $blockIds, true));
+                    && collect(['media-image', 'youtube-video', 'google-drive-pdf', 'x-post', 'facebook-post'])->every(fn (string $block): bool => in_array($block, $blockIds, true));
             });
     }
 
@@ -129,6 +129,38 @@ class PostResourceTest extends TestCase
         Livewire::actingAs($this->editor)
             ->test(ListPosts::class)
             ->assertCanSeeTableRecords([$post]);
+    }
+
+    public function test_facebook_block_url_and_height_survive_create_and_edit(): void
+    {
+        $block = '<div data-type="customBlock" data-id="facebook-post" data-config='.
+            "'{\"url\":\"https://www.facebook.com/DailySamvad/posts/123456\",\"height_preset\":\"custom\",\"custom_height\":\"850\"}'></div>";
+
+        Livewire::actingAs($this->editor)
+            ->test(CreatePost::class)
+            ->fillForm([
+                'title' => 'Facebook embed persistence',
+                'slug' => 'facebook-embed-persistence',
+                'content' => '<p>Before</p>'.$block,
+                'language' => 'en',
+                'categories' => [$this->category->id],
+                'primary_category_id' => $this->category->id,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $post = Post::query()->where('slug', 'facebook-embed-persistence')->firstOrFail();
+        $this->assertStringContainsString('&quot;custom_height&quot;:&quot;850&quot;', $post->content);
+
+        Livewire::actingAs($this->editor)
+            ->test(EditPost::class, ['record' => $post->getRouteKey()])
+            ->assertFormSet(['content' => $post->content])
+            ->fillForm(['content' => '<p>Updated</p>'.$block])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertStringContainsString('&quot;custom_height&quot;:&quot;850&quot;', $post->refresh()->content);
+        $this->assertStringContainsString('<p>Updated</p>', $post->content);
     }
 
     public function test_author_is_display_only_and_cannot_be_changed_by_tampering(): void

@@ -269,6 +269,28 @@ class SingleNewsPageTest extends TestCase
             ->assertDontSee('<script>alert(1)</script>', false);
     }
 
+    public function test_saved_facebook_block_renders_and_plain_articles_load_no_facebook_plugin(): void
+    {
+        $block = '<div data-type="customBlock" data-id="facebook-post" data-config='.
+            "'{\"url\":\"https://www.facebook.com/DailySamvad/posts/123456\",\"height_preset\":\"custom\",\"custom_height\":\"850\"}'></div>";
+        $post = Post::factory()->published()->create(['content' => '<p>Before</p>'.$block.'<p>After</p>']);
+
+        $this->assertSame('<p>Before</p>'.$block.'<p>After</p>', $post->fresh()->content);
+        $this->get($post->publicUrl())
+            ->assertOk()
+            ->assertSee('plugins/post.php?href=', false)
+            ->assertSee('title="Facebook post"', false)
+            ->assertSee('height="850"', false)
+            ->assertSee('View original post on Facebook')
+            ->assertSeeInOrder(['Before', 'plugins/post.php?href=', 'After'], false);
+
+        $plain = Post::factory()->published()->create(['content' => '<p>Plain article</p>']);
+        $this->get($plain->publicUrl())
+            ->assertOk()
+            ->assertDontSee('plugins/post.php', false)
+            ->assertDontSee('connect.facebook.net', false);
+    }
+
     public function test_soft_deleted_and_missing_articles_return_not_found(): void
     {
         $post = Post::factory()->published()->create();
