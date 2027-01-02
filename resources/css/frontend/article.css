@@ -36,8 +36,9 @@
     .ds-site .ds-article-embed > img { width: 100%; height: auto; }
     .ds-site .ds-article-embed--pdf iframe { min-height: 38rem; aspect-ratio: auto; border: 1px solid var(--ds-color-border); }
     .ds-site .ds-article-embed--x iframe { min-height: 30rem; }
-    .ds-site .ds-article-embed--facebook { max-width: 500px; margin-inline: auto; text-align: center; }
+    .ds-site .ds-article-embed--facebook { max-width: 500px; margin-inline: auto; text-align: center; overflow: hidden; }
     .ds-site .ds-article-embed--facebook iframe { display: block; width: 100%; max-width: 500px; aspect-ratio: auto; margin-inline: auto; }
+    .ds-site .ds-article-embed--facebook-video iframe { height: auto; min-height: 0; aspect-ratio: 16 / 9; }
     .ds-site .ds-article-embed figcaption { margin-top: .45rem; color: var(--ds-color-muted); font-size: .82rem; text-align: center; }
     .ds-site .ds-article-content .alignleft { float: left; margin: .35rem 1rem 1rem 0; } .ds-site .ds-article-content .alignright { float: right; margin: .35rem 0 1rem 1rem; }
     .ds-site .ds-article-content .aligncenter, .ds-site .ds-article-content .wp-block-image { margin-inline: auto; text-align: center; }

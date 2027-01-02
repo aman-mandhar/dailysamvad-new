@@ -291,6 +291,23 @@ class SingleNewsPageTest extends TestCase
             ->assertDontSee('connect.facebook.net', false);
     }
 
+    public function test_saved_facebook_video_and_unresolved_share_render_safely(): void
+    {
+        $video = '<div data-type="customBlock" data-id="facebook-post" data-config='.
+            "'{\"url\":\"https://www.facebook.com/DailySamvad/videos/123456\"}'></div>";
+        $share = '<div data-type="customBlock" data-id="facebook-post" data-config='.
+            "'{\"url\":\"https://www.facebook.com/share/v/1F6mqExtot/\"}'></div>";
+        $post = Post::factory()->published()->create(['content' => '<p>Before</p>'.$video.$share.'<p>After</p>']);
+
+        $this->get($post->publicUrl())
+            ->assertOk()
+            ->assertSee('plugins/video.php?href=', false)
+            ->assertSee('title="Facebook video"', false)
+            ->assertSee('allowfullscreen', false)
+            ->assertSee('View on Facebook')
+            ->assertSeeInOrder(['Before', 'plugins/video.php?href=', 'https://www.facebook.com/share/v/1F6mqExtot/', 'After'], false);
+    }
+
     public function test_soft_deleted_and_missing_articles_return_not_found(): void
     {
         $post = Post::factory()->published()->create();

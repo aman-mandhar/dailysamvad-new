@@ -145,6 +145,15 @@ class TrustedArticleHtml
             $node->setAttribute('loading', 'lazy');
             $host = strtolower((string) parse_url($node->getAttribute('src'), PHP_URL_HOST));
             if (in_array($host, ['facebook.com', 'www.facebook.com'], true)) {
+                $path = (string) parse_url($node->getAttribute('src'), PHP_URL_PATH);
+                if ($path === '/plugins/video.php') {
+                    $node->setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+                    $node->setAttribute('allowfullscreen', '');
+                } else {
+                    $node->removeAttribute('allow');
+                    $node->removeAttribute('allowfullscreen');
+                }
+
                 $height = $node->getAttribute('height');
                 $node->setAttribute('height', preg_match('/^[0-9]{3,4}$/', $height) === 1
                     && (int) $height >= 300 && (int) $height <= 1500 ? $height : '700');
@@ -189,18 +198,24 @@ class TrustedArticleHtml
         $host = strtolower((string) parse_url($url, PHP_URL_HOST));
 
         if (in_array($host, ['facebook.com', 'www.facebook.com'], true)) {
+            $path = parse_url($url, PHP_URL_PATH);
             if (parse_url($url, PHP_URL_SCHEME) !== 'https'
-                || parse_url($url, PHP_URL_PATH) !== '/plugins/post.php'
+                || ! in_array($path, ['/plugins/post.php', '/plugins/video.php'], true)
                 || parse_url($url, PHP_URL_USER) !== null
-                || parse_url($url, PHP_URL_PORT) !== null) {
+                || parse_url($url, PHP_URL_PASS) !== null
+                || parse_url($url, PHP_URL_PORT) !== null
+                || parse_url($url, PHP_URL_FRAGMENT) !== null) {
                 return false;
             }
 
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
-            return is_string($query['href'] ?? null)
-                && FacebookPostUrl::normalize($query['href']) !== null
-                && ($query['show_text'] ?? null) === 'true'
+            $nested = FacebookPostUrl::inspect($query['href'] ?? null);
+
+            return $nested !== null
+                && $nested['url'] === $query['href']
+                && $nested['type'] === ($path === '/plugins/video.php' ? 'video' : 'post')
+                && ($query['show_text'] ?? null) === ($path === '/plugins/video.php' ? 'false' : 'true')
                 && ($query['width'] ?? null) === '500'
                 && array_diff(array_keys($query), ['href', 'show_text', 'width']) === [];
         }

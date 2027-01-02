@@ -5,7 +5,9 @@ namespace Tests\Unit;
 use App\Filament\RichContent\FacebookPostBlock;
 use App\Services\ArticleContentComposer;
 use App\Support\FacebookPostUrl;
+use App\Support\FacebookShareResolver;
 use App\Support\TrustedArticleHtml;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -26,6 +28,12 @@ class FacebookPostBlockTest extends TestCase
             'mobile' => ['https://m.facebook.com/DailySamvad/posts/123456', 'https://www.facebook.com/DailySamvad/posts/123456'],
             'photo' => ['https://www.facebook.com/photo.php?fbid=123456', 'https://www.facebook.com/photo.php?fbid=123456'],
             'video' => ['https://www.facebook.com/DailySamvad/videos/123456', 'https://www.facebook.com/DailySamvad/videos/123456'],
+            'watch' => ['https://www.facebook.com/watch/?v=123456789', 'https://www.facebook.com/video.php?v=123456789'],
+            'reel' => ['https://www.facebook.com/reel/123456789/', 'https://www.facebook.com/reel/123456789'],
+            'share video' => ['https://www.facebook.com/share/v/1F6mqExtot/', 'https://www.facebook.com/share/v/1F6mqExtot/'],
+            'share post' => ['https://www.facebook.com/share/p/EXAMPLE/', 'https://www.facebook.com/share/p/EXAMPLE/'],
+            'short video' => ['https://fb.watch/EXAMPLE/', 'https://fb.watch/EXAMPLE/'],
+            'mobile video' => ['https://m.facebook.com/DailySamvad/videos/123456/', 'https://www.facebook.com/DailySamvad/videos/123456'],
         ];
     }
 
@@ -45,7 +53,9 @@ class FacebookPostBlockTest extends TestCase
             'http' => ['http://www.facebook.com/DailySamvad/posts/123'],
             'credentials' => ['https://user:pass@www.facebook.com/DailySamvad/posts/123'],
             'html' => ['https://www.facebook.com/DailySamvad/posts/123" onload="alert(1)'],
-            'unsupported share link' => ['https://www.facebook.com/share/p/abc123/'],
+            'deceptive short host' => ['https://fb.watch.evil.test/abc123/'],
+            'internal IP' => ['https://127.0.0.1/share/v/abc123/'],
+            'unsupported share path' => ['https://www.facebook.com/share/x/abc123/'],
             'missing story id' => ['https://www.facebook.com/story.php?id=123'],
             'dot path segment' => ['https://www.facebook.com/../posts/123'],
         ];
@@ -65,6 +75,87 @@ class FacebookPostBlockTest extends TestCase
         $rendered = (string) (new TrustedArticleHtml)->sanitize($html);
         $this->assertStringContainsString('plugins/post.php?href=', $rendered);
         $this->assertStringContainsString('View original post on Facebook', $rendered);
+    }
+
+    public function test_video_uses_the_video_player_and_survives_sanitization(): void
+    {
+        $html = FacebookPostBlock::toHtml(['url' => 'https://www.facebook.com/PAGE/videos/123456789/'], []);
+        $this->assertStringContainsString('plugins/video.php?href=', $html);
+        $this->assertStringContainsString('title="Facebook video"', $html);
+        $this->assertStringContainsString('allowfullscreen', $html);
+        $this->assertStringContainsString('ds-article-embed--facebook-video', $html);
+        $this->assertStringContainsString('plugins/video.php?href=', (string) (new TrustedArticleHtml)->sanitize($html));
+        $this->assertStringContainsString('aspect-ratio: 16 / 9', file_get_contents(resource_path('css/frontend/article.css')));
+
+        $watch = FacebookPostBlock::toHtml(['url' => 'https://www.facebook.com/watch/?v=123456789'], []);
+        $this->assertStringContainsString('plugins/video.php?href=', $watch);
+        $this->assertStringContainsString('video.php%3Fv%3D123456789', $watch);
+    }
+
+    public function test_unresolved_share_and_reel_keep_a_link_without_an_unverified_player(): void
+    {
+        foreach (['https://www.facebook.com/share/v/1F6mqExtot/', 'https://www.facebook.com/reel/123456789'] as $url) {
+            $html = FacebookPostBlock::toHtml(['url' => $url], []);
+            $this->assertStringNotContainsString('<iframe', $html);
+            $this->assertStringContainsString('View on Facebook', $html);
+            $this->assertStringContainsString('View on Facebook', (string) (new TrustedArticleHtml)->sanitize($html));
+        }
+    }
+
+    public function test_a_saved_resolved_share_uses_the_video_player_and_preserves_the_original_link(): void
+    {
+        $html = FacebookPostBlock::toHtml([
+            'url' => 'https://www.facebook.com/share/v/1F6mqExtot/',
+            'resolved_source' => 'https://www.facebook.com/share/v/1F6mqExtot/',
+            'resolved_url' => 'https://www.facebook.com/PAGE/videos/123456789/',
+        ], []);
+
+        $this->assertStringContainsString('plugins/video.php?href=', $html);
+        $this->assertStringContainsString('href="https://www.facebook.com/share/v/1F6mqExtot/"', $html);
+
+        $stale = FacebookPostBlock::toHtml([
+            'url' => 'https://www.facebook.com/share/p/OTHER/',
+            'resolved_source' => 'https://www.facebook.com/share/v/1F6mqExtot/',
+            'resolved_url' => 'https://www.facebook.com/PAGE/videos/123456789/',
+        ], []);
+        $this->assertStringNotContainsString('<iframe', $stale);
+    }
+
+    public function test_share_resolution_only_follows_valid_public_facebook_redirects(): void
+    {
+        $source = 'https://www.facebook.com/share/v/1F6mqExtot/';
+        $badSource = 'https://www.facebook.com/share/p/EXAMPLE/';
+        $target = 'https://www.facebook.com/PAGE/videos/123456789/';
+        $resolver = new FacebookShareResolver(fn (string $host): array => ['157.240.1.1']);
+
+        Http::fake([
+            $source => Http::response('', 302, ['Location' => $target]),
+            $badSource => Http::response('', 302, ['Location' => 'https://127.0.0.1/private']),
+        ]);
+        $this->assertSame('https://www.facebook.com/PAGE/videos/123456789', $resolver->resolve($source));
+        Http::assertSentCount(1);
+
+        $this->assertNull($resolver->resolve($badSource));
+        Http::assertSentCount(2);
+
+        $privateResolver = new FacebookShareResolver(fn (string $host): array => ['127.0.0.1']);
+        $this->assertNull($privateResolver->resolve($source));
+        Http::assertSentCount(2);
+    }
+
+    public function test_share_resolution_stops_at_an_unresolved_or_unsafe_destination(): void
+    {
+        $source = 'https://fb.watch/EXAMPLE/';
+        $next = 'https://www.facebook.com/share/v/SECOND/';
+        $resolver = new FacebookShareResolver(fn (string $host): array => ['157.240.1.1']);
+
+        Http::fake([
+            $source => Http::response('', 302, ['Location' => $next]),
+            $next => Http::response('', 200),
+        ]);
+
+        $this->assertNull($resolver->resolve($source));
+        Http::assertSentCount(2);
     }
 
     #[DataProvider('heightSettings')]
@@ -100,6 +191,8 @@ class FacebookPostBlockTest extends TestCase
         $this->assertSame('', (string) $sanitizer->sanitize('<iframe src="https://www.facebook.com/evil.php"></iframe>'));
         $this->assertSame('', (string) $sanitizer->sanitize('<iframe src="https://facebook.com.evil.test/plugins/post.php"></iframe>'));
         $this->assertSame('', (string) $sanitizer->sanitize('<iframe src="https://www.facebook.com/plugins/post.php?href=https%3A%2F%2Fevil.test"></iframe>'));
+        $this->assertSame('', (string) $sanitizer->sanitize('<iframe src="https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2FPAGE%2Fposts%2F123&amp;show_text=false&amp;width=500"></iframe>'));
+        $this->assertSame('', (string) $sanitizer->sanitize('<iframe src="https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2FPAGE%2Fvideos%2F123%3Fredirect%3Dhttps%3A%2F%2Fevil.test&amp;show_text=false&amp;width=500"></iframe>'));
 
         $safeSrc = 'https://www.facebook.com/plugins/post.php?href=https%3A%2F%2Fwww.facebook.com%2FDailySamvad%2Fposts%2F123456&amp;show_text=true&amp;width=500';
         $sanitized = (string) $sanitizer->sanitize('<iframe src="'.$safeSrc.'" height="99999" width="99999" onload="alert(1)"></iframe>');
